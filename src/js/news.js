@@ -21,6 +21,18 @@ const NewsBoard = {
   autoId: '',
   // 内置公告：这个分支没有账号体系和房间服务，公告板拿不到 /api/news，不塞一条就永远是空的
   local: [{
+    id: 'v26.4.1-1-hotfix2',
+    title: 'VoxelMC · 26.4.1version1-hotfix2：服务器列表开放（Java 原生服 / 网页服）',
+    at: Date.parse('2026-12-20T17:00:00+08:00'),
+    body: '26.4.1version1-hotfix2 发布。\n' +
+      '\n【多人游戏 · 服务器】\n' +
+      '· 「服务器」标签不再是开发中：现在有服务器列表、「直接连接」与「添加服务器」\n' +
+      '· 添加服务器可自定义名称、地址、账号类型（正版 / 离线 / 第三方）与服务器资源包策略（允许 / 询问 / 禁止）\n' +
+      '· 列表会标注服务器类型：Java 原生服 / VoxelMC 网页服\n' +
+      '· Java 原生服需要填写 Java 网关地址（ws:// 或 wss://）：浏览器不能直接连 TCP；Hypixel 等正版验证服只接受官方正版账号\n' +
+      '· 服务器列表保存在本机浏览器（localStorage）\n' +
+      '\n其余内容与 26.4.1version1-hotfix1 一致。'
+  }, {
     id: 'v26.4.1-1-hotfix1',
     title: 'VoxelMC · 26.4.1version1-hotfix1：修复 OPPO 浏览器加载后白屏',
     at: Date.parse('2026-12-20T13:30:00+08:00'),

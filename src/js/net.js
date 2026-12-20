@@ -273,7 +273,12 @@ class NetClient {
       room: opts.room,
       key: opts.key,
       token: opts.room && typeof Account !== 'undefined' && Account.token || undefined,
-      rd: netRd(game)
+      rd: netRd(game),
+      auth: opts.auth || 'offline',
+      pack: opts.pack || 'ask',
+      target: opts.target || '',
+      serverType: opts.type || 'voxel',
+      serverName: opts.serverName || ''
     }));
     ws.onmessage = e => {
       this.stats.msgs++;
@@ -2310,12 +2315,12 @@ Game.prototype.netBreak = function (pos) {
   w.setBlock(x, y, z, WLOG[id] ? WATER : 0, 0, 0);
   this.flushMesh();
 };
-Game.prototype.joinServer = function (url, name) {
+Game.prototype.joinServer = function (url, name, opts = {}) {
   if (this.world) {
     this.unloadAll();
     this.world = null;
   }
-  this.net = new NetClient(this, url, name);
+  this.net = new NetClient(this, url, name, opts);
   this.ui.open(new LoadingScreen(this, '正在连接…'));
 };
 Game.prototype.leaveServer = function () {
@@ -3280,6 +3285,230 @@ class DirectConnectScreen extends MenuScreen {
   onEsc() {
     this.game.ui.hideInput();
     this.game.ui.open(this.parent || new TitleScreen(this.game));
+  }
+}
+
+// ---- 服务器列表：Java 原生服 / VoxelMC 网页服 ------------------------------------------------
+// 浏览器不能直接开 TCP 连 Java 服务器：Java 原生服必须经过一个 Java 网关（ws:// / wss://），
+// 这里把服务器地址、网关地址、账号类型与资源包策略一起交给网关；VoxelMC 网页服直接连自己的 ws 地址。
+const SERVER_STORE = 'voxel-servers-v1';
+const SERVER_TYPE_OPTS = [['java', 'Java 原生服'], ['voxel', 'VoxelMC 网页服']];
+const SERVER_ACCOUNT_OPTS = [['official', '正版'], ['offline', '离线'], ['thirdparty', '第三方']];
+const SERVER_PACK_OPTS = [['allow', '允许'], ['ask', '询问'], ['deny', '禁止']];
+function serverDefaults() {
+  return [{
+    id: 'builtin-hypixel',
+    name: 'Hypixel',
+    address: 'mc.hypixel.net',
+    gateway: '',
+    type: 'java',
+    account: 'official',
+    pack: 'ask',
+    builtin: true
+  }, {
+    id: 'builtin-voxel-local',
+    name: 'VoxelMC 本地网关',
+    address: 'ws://127.0.0.1:8780',
+    gateway: '',
+    type: 'voxel',
+    account: 'offline',
+    pack: 'ask',
+    builtin: true
+  }];
+}
+function serverNormalize(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const type = s.type === 'voxel' ? 'voxel' : 'java';
+  return {
+    id: String(s.id || 's' + Date.now().toString(36)),
+    name: String(s.name || s.address || '未命名服务器').slice(0, 40),
+    address: String(s.address || '').trim().slice(0, 160),
+    gateway: String(s.gateway || '').trim().slice(0, 160),
+    type,
+    account: SERVER_ACCOUNT_OPTS.some(x => x[0] === s.account) ? s.account : 'official',
+    pack: SERVER_PACK_OPTS.some(x => x[0] === s.pack) ? s.pack : 'ask',
+    builtin: !!s.builtin
+  };
+}
+function serverLoad() {
+  try {
+    const raw = localStorage.getItem(SERVER_STORE);
+    if (raw == null) return serverDefaults();
+    const a = JSON.parse(raw);
+    if (Array.isArray(a)) return a.map(serverNormalize);
+  } catch (e) {}
+  return serverDefaults();
+}
+function serverSave(list) {
+  try {
+    localStorage.setItem(SERVER_STORE, JSON.stringify(list.map(serverNormalize)));
+  } catch (e) {}
+}
+function serverTypeOf(s) {
+  return s && s.type === 'voxel' ? 'voxel' : 'java';
+}
+function serverTypeLabel(s) {
+  return serverTypeOf(s) === 'java' ? 'Java 原生服' : 'VoxelMC 网页服';
+}
+function serverOptLabel(opts, v) {
+  const x = opts.find(o => o[0] === v);
+  return x ? x[1] : v;
+}
+function serverConnect(g, s, parent) {
+  const name = nameOf(g);
+  const type = serverTypeOf(s);
+  if (type === 'java') {
+    if (!s.gateway) {
+      g.ui.open(new ConfirmScreen(g, '需要 Java 网关',
+        '浏览器不能直接连接 Java 服务器的 TCP 端口。\n\n请先编辑这个服务器，填写 Java 网关地址（ws:// 或 wss://）。\nHypixel 等正版验证服只接受官方正版账号，离线 / 第三方账号无法加入。',
+        '知道了', () => g.ui.open(parent)));
+      return;
+    }
+    if (/hypixel/i.test(s.address) && s.account !== 'official') {
+      g.ui.open(new ConfirmScreen(g, '账号类型不匹配',
+        'Hypixel 是正版验证的 Java 原生服，只接受官方正版账号。\n请把账号类型改为「正版」后再连接。',
+        '返回', () => g.ui.open(parent)));
+      return;
+    }
+    g.joinServer(s.gateway, name, {
+      target: s.address,
+      auth: s.account,
+      pack: s.pack,
+      type: 'java',
+      serverName: s.name
+    });
+  } else {
+    if (!s.address) return;
+    g.joinServer(s.address, name, {
+      auth: s.account,
+      pack: s.pack,
+      type: 'voxel',
+      serverName: s.name
+    });
+  }
+}
+class ServerEditScreen extends FormScreen {
+  constructor(game, parent, server, direct) {
+    super(game, direct ? '直接连接' : server ? '编辑服务器' : '添加服务器', parent);
+    this.titleY = 10;
+    this.direct = !!direct;
+    this.isNew = !server;
+    this.serverId = server ? server.id : 's' + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100);
+    this.name = server ? server.name || '' : '';
+    this.address = server ? server.address || '' : '';
+    this.gateway = server ? server.gateway || '' : '';
+    this.type = server ? serverTypeOf(server) : 'java';
+    this.account = server ? server.account || 'official' : 'official';
+    this.pack = server ? server.pack || 'ask' : 'ask';
+    this.field = 'name';
+  }
+  layout() {
+    const u = this.game.ui, cx = u.w / 2, w = Math.min(290, u.w - 24), x = Math.floor(cx - w / 2);
+    this.x0 = x;
+    this.w0 = w;
+    this.fields = {};
+    this.addField('name', x, 32, w, '服务器名称', 40, v => String(v == null ? '' : v).slice(0, 40));
+    this.addField('address', x, 68, w,
+      this.type === 'java' ? 'Java 服务器地址（如 mc.hypixel.net 或 IP:端口）' : 'VoxelMC 网关地址（ws:// 或 wss://）',
+      160, v => String(v == null ? '' : v).trim().slice(0, 160));
+    if (this.type === 'java') {
+      this.addField('gateway', x, 104, w, 'Java 网关地址（ws:// 或 wss://；留空只保存）', 160, v => String(v == null ? '' : v).trim().slice(0, 160));
+    }
+    let y = this.type === 'java' ? 138 : 100;
+    this.typeY = y;
+    this.widgets = [];
+    const tw = Math.floor((w - 8) / 2);
+    SERVER_TYPE_OPTS.forEach((o, i) => this.widgets.push({
+      x: x + i * (tw + 8), y, w: tw, h: 20, gold: this.type === o[0],
+      label: (this.type === o[0] ? '✓ ' : '') + o[1],
+      tip: ['Java 原生服：需要 Java 网关（浏览器不能直连 TCP）', 'VoxelMC 网页服：直接连 WebSocket 网关'],
+      onClick: () => {
+        this.type = o[0];
+        this.say('');
+        this.layout();
+      }
+    }));
+    y += 26;
+    this.accountY = y;
+    const aw = Math.floor((w - 8) / 3);
+    SERVER_ACCOUNT_OPTS.forEach((o, i) => this.widgets.push({
+      x: x + i * (aw + 4), y, w: aw, h: 20, gold: this.account === o[0],
+      label: (this.account === o[0] ? '✓ ' : '') + o[1],
+      tip: ['连接 Java 服务器时使用的账号类型；正版验证服（如 Hypixel）只接受正版'],
+      onClick: () => {
+        this.account = o[0];
+        this.say('');
+        this.layout();
+      }
+    }));
+    y += 26;
+    this.packY = y;
+    const pw = Math.floor((w - 8) / 3);
+    SERVER_PACK_OPTS.forEach((o, i) => this.widgets.push({
+      x: x + i * (pw + 4), y, w: pw, h: 20, gold: this.pack === o[0],
+      label: (this.pack === o[0] ? '✓ ' : '') + o[1],
+      tip: ['服务器要求资源包时：允许自动加载 / 询问 / 禁止'],
+      onClick: () => {
+        this.pack = o[0];
+        this.say('');
+        this.layout();
+      }
+    }));
+    const by = u.h - 24;
+    const buttons = [];
+    if (this.direct) {
+      buttons.push(['连接', true, () => this.save(true)], ['返回', false, () => this.back()]);
+    } else if (this.isNew) {
+      buttons.push(['保存', false, () => this.save(false)], ['保存并连接', true, () => this.save(true)], ['返回', false, () => this.back()]);
+    } else {
+      buttons.push(['保存', false, () => this.save(false)], ['连接', true, () => this.save(true)], ['删除', false, () => this.remove()], ['返回', false, () => this.back()]);
+    }
+    const bw = Math.floor((w - (buttons.length - 1) * 4) / buttons.length);
+    buttons.forEach((b, i) => this.widgets.push({
+      x: x + i * (bw + 4), y: by, w: bw, h: 20, label: b[0], gold: b[1], onClick: b[2]
+    }));
+    if (this.fields[this.field]) this.focus(this.field);
+  }
+  save(connect) {
+    const addr = String(this.address || '').trim();
+    if (!addr) {
+      this.say('请填写服务器地址', true);
+      this.layout();
+      return;
+    }
+    const s = serverNormalize({
+      id: this.serverId,
+      name: String(this.name || '').trim() || addr,
+      address: addr,
+      gateway: String(this.gateway || '').trim(),
+      type: this.type,
+      account: this.account,
+      pack: this.pack
+    });
+    const list = serverLoad();
+    const i = list.findIndex(x => x.id === s.id);
+    if (i >= 0) list[i] = s; else list.push(s);
+    serverSave(list);
+    if (connect) serverConnect(this.game, s, this.parent);
+    else this.back();
+  }
+  remove() {
+    const list = serverLoad().filter(x => x.id !== this.serverId);
+    serverSave(list);
+    this.back();
+  }
+  submit() {
+    this.save(true);
+  }
+  drawExtra(ui) {
+    const c = ui.ctx;
+    for (const k in this.fields) {
+      const r = this.fields[k];
+      Font.draw(c, r.label, r.x, r.y - 11, '#A0A0A0');
+      ui.nine(this.field === k ? 'text_field_hl' : 'text_field', r.x, r.y, r.w, r.h, 1);
+      if (this.field !== k) Font.draw(c, String(this[k] || ''), r.x + 4, r.y + 6, '#E0E0E0');
+    }
+    if (this.note) Font.center(c, fitText(this.note, ui.w - 16), ui.w / 2, ui.h - 40, this.noteColor);
   }
 }
 

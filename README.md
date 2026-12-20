@@ -4,6 +4,8 @@
 
 > **26.4.1version1-hotfix1**：修复 OPPO 浏览器在加载到 80% / 98% 时切到后台或点浏览器工具栏、回来白屏 / 停在加载页的问题（帧循环唤醒 + 加载器同步写入整页）。
 
+> **26.4.1version1-hotfix2**：多人游戏「服务器」标签开放——服务器列表、直接连接、添加服务器（名称 / 地址 / 账号类型 / 资源包策略），并标注 Java 原生服与 VoxelMC 网页服。Java 原生服需填写 Java 网关（ws:// / wss://）；浏览器不能直连 TCP，Hypixel 等正版验证服只接受官方正版账号。
+
 - 在线试玩：<https://tubo0617.github.io/VoxelMC/>（首次加载约 13 MB，音效按需从镜像下载）
 - B站 Toy 上传包：见仓库 Release 的 `payload_pkg.zip`
 

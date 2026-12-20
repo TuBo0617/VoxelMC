@@ -3152,6 +3152,9 @@ class LocalLobbyScreen extends FormScreen {
     this.scanTimer = 0;
     this.rows = [];
     this.field = null;
+    this.serverRows = [];
+    this.serverPage = 0;
+    this.serverPages = 1;
     try {
       const s = JSON.parse(localStorage.getItem('mcjs-room-filter') || 'null');
       if (s) this.filter = { tags: p2pTags(s.tags), allow: Array.isArray(s.allow) ? s.allow.filter(k => P2P_ALLOW.includes(k)) : [] };
@@ -3333,15 +3336,109 @@ class LocalLobbyScreen extends FormScreen {
       h: 20,
       gold: this.tab === 'server',
       label: '服务器',
-      tip: ['服务器列表：正在开发中'],
+      tip: ['服务器列表：Java 原生服 / VoxelMC 网页服；可直连或添加服务器'],
       onClick: () => {
         this.tab = 'server';
+        this.serverPage = 0;
         this.showFilter = false;
         this.field = null;
         g.ui.hideInput();
         this.layout();
       }
     });
+    // ---- 服务器标签：服务器列表 + 直接连接 + 添加服务器 ----
+    if (this.tab === 'server') {
+      this.field = null;
+      g.ui.hideInput();
+      this.serverRows = [];
+      const list = serverLoad();
+      const top = 52,
+        rowH = 46,
+        pagerH = 20,
+        bottom = u.h - 32 - pagerH;
+      const n = Math.max(1, Math.floor((bottom - top) / rowH));
+      this.serverPages = Math.max(1, Math.ceil(list.length / n));
+      this.serverPage = clamp(this.serverPage | 0, 0, this.serverPages - 1);
+      const shown = list.slice(this.serverPage * n, this.serverPage * n + n);
+      shown.forEach((s, i) => {
+        const ry = top + i * rowH;
+        this.serverRows.push({ s, x: x0, y: ry, w: w0, h: rowH - 2 });
+        this.widgets.push({
+          x: x0,
+          y: ry,
+          w: w0 - 48,
+          h: rowH - 2,
+          label: '',
+          tip: ['点击连接「' + s.name + '」'],
+          onClick: () => serverConnect(g, s, this)
+        });
+        this.widgets.push({
+          x: x0 + w0 - 44,
+          y: ry + 11,
+          w: 44,
+          h: 20,
+          label: '编辑',
+          tip: ['修改名称、地址、网关、账号类型与资源包策略'],
+          onClick: () => g.ui.open(new ServerEditScreen(g, this, s))
+        });
+      });
+      if (this.serverPages > 1) {
+        const py = u.h - 48;
+        this.widgets.push({
+          x: cx - 66,
+          y: py,
+          w: 24,
+          h: 18,
+          label: '<',
+          enabled: this.serverPage > 0,
+          onClick: () => {
+            this.serverPage--;
+            this.layout();
+          }
+        }, {
+          x: cx + 42,
+          y: py,
+          w: 24,
+          h: 18,
+          label: '>',
+          enabled: this.serverPage < this.serverPages - 1,
+          onClick: () => {
+            this.serverPage++;
+            this.layout();
+          }
+        });
+      }
+      const sw = Math.floor((w0 - 8) / 3);
+      this.widgets.push({
+        x: x0,
+        y: u.h - 27,
+        w: sw,
+        h: 20,
+        label: '直接连接',
+        tip: ['直接连接一个服务器（不经过联机大厅）'],
+        onClick: () => g.ui.open(new ServerEditScreen(g, this, null, true))
+      }, {
+        x: x0 + sw + 4,
+        y: u.h - 27,
+        w: sw,
+        h: 20,
+        label: '添加服务器',
+        gold: true,
+        tip: ['自定义名称、地址、账号类型与资源包策略'],
+        onClick: () => g.ui.open(new ServerEditScreen(g, this, null))
+      }, {
+        x: x0 + 2 * (sw + 4),
+        y: u.h - 27,
+        w: sw,
+        h: 20,
+        label: '返回',
+        onClick: () => {
+          g.ui.hideInput();
+          this.back();
+        }
+      });
+      return;
+    }
     // 底部三个按钮
     const bw = Math.floor((w0 - 8) / 3);
     this.widgets.push({
@@ -3547,9 +3644,11 @@ class LocalLobbyScreen extends FormScreen {
     const c = ui.ctx,
       cx = ui.w / 2;
     if (this.tab !== 'lobby') {
-      Font.center(c, '服务器', cx, Math.floor(ui.h / 2) - 26, '#FFFFFF');
-      Font.center(c, '正在开发中…', cx, Math.floor(ui.h / 2) - 6, '#FFFFFF');
-      Font.center(c, fitText('以后这里会列出服务器；现在请用「联机大厅」和朋友点对点联机', ui.w - 12), cx, Math.floor(ui.h / 2) + 16, '#A0A0A0');
+      if (!this.serverRows.length) {
+        Font.center(c, '还没有服务器', cx, Math.floor(ui.h / 2) - 14, '#FFFFFF');
+        Font.center(c, fitText('点下方「添加服务器」或「直接连接」', ui.w - 12), cx, Math.floor(ui.h / 2) + 8, '#A0A0A0');
+      }
+      if (this.serverPages > 1) Font.center(c, '第 ' + (this.serverPage + 1) + ' / ' + this.serverPages + ' 页', cx, ui.h - 43, '#A0A0A0');
       return;
     }
     if (this.showFilter) {
@@ -3590,6 +3689,20 @@ class LocalLobbyScreen extends FormScreen {
   }
   draw(ui) {
     super.draw(ui);
+    if (this.tab === 'server') {
+      const c = ui.ctx;
+      for (const { s, x, y, w } of this.serverRows) {
+        const label = serverTypeLabel(s),
+          col = serverTypeOf(s) === 'java' ? '#55FFFF' : '#80FF80';
+        Font.draw(c, label, x + w - 52 - Font.width(label), y + 5, col);
+        Font.draw(c, fitText(s.name, w - 72 - Font.width(label)), x + 7, y + 5, '#FFE27A');
+        const line2 = s.address + ' · ' + serverOptLabel(SERVER_ACCOUNT_OPTS, s.account) + ' · 资源包 ' + serverOptLabel(SERVER_PACK_OPTS, s.pack);
+        Font.draw(c, fitText(line2, w - 12), x + 7, y + 18, '#B0B0B0');
+        if (serverTypeOf(s) === 'java') Font.draw(c, s.gateway ? '经 Java 网关连接' : '未填 Java 网关（浏览器不能直连 TCP）', x + 7, y + 31, s.gateway ? '#A0A0A0' : '#FFAA55');
+        else Font.draw(c, 'WebSocket 直连', x + 7, y + 31, '#A0A0A0');
+      }
+      return;
+    }
     // 列表行的文字（按钮画完 / 悬停高亮之后再画，盖在按钮底图上）
     if (this.tab !== 'lobby' || this.showFilter) return;
     const c = ui.ctx;
