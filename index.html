@@ -179,6 +179,66 @@
     }
   }
 
+  // ---- 音效全量预下载：每个音效按内容 sha1 缓存，下次更新只下 hash 变了的文件 ----
+  // build_sound_events.py 生成 js/sound_manifest.js（window.SOUND_MANIFEST = {name:{hash,ext,size}}）。
+  // 这里在写新文档之前把全部音效抓下来，存进 voxel-sounds 缓存，key 为 voxel-sfx/<hash>；
+  // audio.js 解码时优先按 hash 取，拿不到才走原来的按需 URL 逻辑。命中缓存直接跳过，不重复下载。
+  var SFX_CACHE = 'voxel-sounds';
+  async function soundManifest() {
+    try {
+      var r = await fetch('js/sound_manifest.js', { cache: 'no-store' });
+      if (!r.ok) return null;
+      var t = await r.text();
+      if (!t || t.length > 4000000) return null;
+      var m = /window\.SOUND_MANIFEST\s*=\s*(\{[\s\S]*\});/.exec(t);
+      if (!m) return null;
+      return JSON.parse(m[1]);
+    } catch (e) { return null; }
+  }
+  async function prefetchSounds() {
+    if (!self.caches) return;
+    var manifest = await soundManifest();
+    if (!manifest) return;
+    var names = Object.keys(manifest);
+    if (!names.length) return;
+    var cache;
+    try { cache = await caches.open(SFX_CACHE); } catch (e) { return; }
+    var done = 0, need = [], i, e;
+    // 先看哪些已缓存（同 hash 直接跳过 → 下次更新不用重下）
+    for (i = 0; i < names.length; i++) {
+      e = manifest[names[i]];
+      var key = 'voxel-sfx/' + e.hash;
+      try {
+        if (await cache.match(key)) { done++; continue; }
+      } catch (err) {}
+      need.push([names[i], e, key]);
+    }
+    setPhase('正在下载音效', done + ' / ' + names.length);
+    setPct(94);
+    // 并发下载，按批节流；单个失败不影响其它（音频缺失时游戏会退回合成音）
+    var idx = 0;
+    async function worker() {
+      while (idx < need.length) {
+        var job = need[idx++];
+        try {
+          var res = await fetch('sounds/sfx/' + job[0] + job[1].ext, { cache: 'default' });
+          if (res.ok) {
+            var type = res.headers.get('Content-Type') || '';
+            if (!type || /^(audio|application\/octet-stream)/i.test(type)) {
+              await cache.put(job[2], res.clone());
+            }
+          }
+        } catch (err) {}
+        done++;
+        if (done % 40 === 0 || done === names.length) setPhase('正在下载音效', done + ' / ' + names.length);
+      }
+    }
+    var workers = [];
+    for (i = 0; i < Math.min(12, need.length); i++) workers.push(worker());
+    await Promise.all(workers);
+    setPct(96);
+  }
+
   // 进 Toy 容器时请求横屏 + 沉浸（和游戏里 mobile.js 做的一样），失败不影响加载
   try {
     if (window.toy && toy.setContainerMode) {
@@ -416,7 +476,9 @@
       if (gz) stream = stream.pipeThrough(new DecompressionStream('gzip'));
 
       var parts = await readStream(stream);
-      setPct(96);
+      // 全部音效按 hash 预下载到本机（已缓存的同 hash 直接跳过）。这一步只增不减：
+      // 失败也不影响进游戏，audio.js 会退回按需下载 / 合成音。
+      await prefetchSounds();
       setPhase('正在构建地形', '');
       await new Promise(function (r) { setTimeout(r, 140); });
       app.style.transition = 'opacity .16s linear';

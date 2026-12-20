@@ -533,6 +533,9 @@ Object.assign(Sound, {
   // out). A browser that can't decode AAC switches to the Ogg files where they are (decode)
   ext: '.m4a',
   loadPack() {
+    // 音效清单（每个音效的 sha1）：加载器已按 hash 全量缓存，这里拿它做按值命中。
+    // 不论事件表是内联在整页里还是从 js/sound_events.js 加载，都要把它挂上。
+    this.loadManifest();
     if (window.SOUNDS) {
       this.packReady = true;
       this.predecode();
@@ -550,6 +553,39 @@ Object.assign(Sound, {
       this.predecode();
     };
     document.head.appendChild(s);
+  },
+  loadManifest() {
+    if (location.protocol === 'file:' || window.SOUND_MANIFEST || this._manifestLoading) return;
+    this._manifestLoading = true;
+    const ms = document.createElement('script');
+    ms.src = 'js/sound_manifest.js';
+    ms.onload = () => { this.manifestReady = !!window.SOUND_MANIFEST; };
+    document.head.appendChild(ms);
+  },
+  // 优先从加载器按 sha1 预缓存的副本取（voxel-sfx/<hash>），这样下次更新同名但内容没变的音效
+  // 不会重复下载；拿不到再走原来的按需 URL 逻辑。
+  async cachedByHash(name) {
+    if (typeof self === 'undefined' || !self.caches) return null;
+    // 清单脚本可能还没加载完：这里按需 lazy 取一次，避免依赖 script 标签的时序
+    if (!window.SOUND_MANIFEST && !this._manifestFetching) {
+      this._manifestFetching = fetch('js/sound_manifest.js', { cache: 'default' })
+        .then(r => r.ok ? r.text() : '')
+        .then(t => {
+          const m = /window\.SOUND_MANIFEST\s*=\s*(\{[\s\S]*\});/.exec(t);
+          if (m) { try { window.SOUND_MANIFEST = JSON.parse(m[1]); } catch (e) {} }
+        })
+        .catch(() => {});
+    }
+    if (this._manifestFetching) await this._manifestFetching;
+    if (!window.SOUND_MANIFEST) return null;
+    const e = window.SOUND_MANIFEST[name];
+    if (!e || !e.hash) return null;
+    try {
+      const cache = await caches.open(AUDIO_CACHE);
+      const hit = await cache.match('voxel-sfx/' + e.hash);
+      if (hit) return await hit.arrayBuffer();
+    } catch (e) {}
+    return null;
   },
   cached(name) {
     const b = this.buffers.get(name);
@@ -654,6 +690,9 @@ Object.assign(Sound, {
         arr = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
       data = Promise.resolve(arr.buffer);
+    } else if (!window.SOUND_BASES || !window.SOUND_BASES.length) {
+      // 同源音效：先看加载器按 hash 全量缓存的副本，没有再按需 fetch
+      data = this.cachedByHash(name).then(ab => ab || this.fetchFirst(this.urls(name)));
     } else data = this.fetchFirst(this.urls(name));
     const dec = ab => ab && new Promise(res => this.ctx.decodeAudioData(ab, res, () => res(null)));
     let came = false;
