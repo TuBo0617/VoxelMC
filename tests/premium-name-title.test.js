@@ -1,7 +1,7 @@
-// Regression test for the verified-account player name title.
+// Regression test for the verified-account wardrobe title prefix.
 // Run with: node tests/premium-name-title.test.js
-// Covers: account identity (premium Microsoft role only, exact name), and that the shared
-// cosmetics name path (nameplates, chat, room list) applies the gold title consistently.
+// Covers: identity detection, that the prefix item appears for the right account only,
+// that it is selectable/wearable through the shared cosmetics look, and gold rendering.
 'use strict';
 
 const assert = require('assert');
@@ -12,12 +12,14 @@ const vm = require('vm');
 const ROOT = path.resolve(__dirname, '..');
 const ACCOUNT_SRC = fs.readFileSync(path.join(ROOT, 'src/js/account.js'), 'utf8');
 const COS_SRC = fs.readFileSync(path.join(ROOT, 'src/js/cosmetics.js'), 'utf8');
+const SKINS_SRC = fs.readFileSync(path.join(ROOT, 'src/js/skins.js'), 'utf8');
 const MARK = '\uE000';
 
 function makeCtx() {
   class MenuScreen {}
   class NameScreen {}
   class FormScreen {}
+  class WardrobeScreen {}
   const draws = [];
   const Font = {
     img: null, atlas: null, index: new Map(), adv: new Array(4096).fill(18),
@@ -61,7 +63,7 @@ function makeCtx() {
     document: { createElement: canvas, addEventListener() {} },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     Image: class {},
-    MenuScreen, NameScreen, FormScreen,
+    MenuScreen, NameScreen, FormScreen, WardrobeScreen,
     Font, FONT_MC: { cell: 16, cols: 16 },
     Skins: { preview: () => null },
     Capes: {}, UI: {}, game: null, Game: class {},
@@ -73,6 +75,8 @@ function makeCtx() {
   vm.createContext(sandbox);
   vm.runInContext(ACCOUNT_SRC + '\n;globalThis.Account = Account;', sandbox);
   vm.runInContext(COS_SRC + '\n;globalThis.Cosmetics = Cosmetics;', sandbox);
+  assert.ok(/\(C\.all \? C\.all\(\) : C\.LIST\)\.filter\(d => d\.kind === k\)/.test(SKINS_SRC),
+    'wardrobe must use the dynamic cosmetics list');
   return { sandbox, Font, draws };
 }
 
@@ -93,32 +97,46 @@ const game = {
   settings: { cosShow: 'all' },
 };
 
-// --- identity: only a premium Microsoft role named exactly lllce ---
+// --- identity: only a premium Microsoft role named lllce ---
 setRole(sandbox, premium('llllce'));
 assert.strictEqual(vm.runInContext('Account.isPremiumNamed("llllce")', sandbox), true);
-assert.strictEqual(vm.runInContext('Account.isPremiumNamed("llllce ")', sandbox), false);
-assert.strictEqual(vm.runInContext('Account.isPremiumNamed("Llllce")', sandbox), false);
+assert.strictEqual(vm.runInContext('Account.isPremiumNamed(" LLLLCE ")', sandbox), true);
+assert.strictEqual(vm.runInContext('Account.isPremiumNamed("llllce ")', sandbox), true);
 setRole(sandbox, skin('llllce'));
 assert.strictEqual(vm.runInContext('Account.isPremiumNamed("llllce")', sandbox), false);
 setRole(sandbox, offline('llllce'));
 assert.strictEqual(vm.runInContext('Account.isPremiumNamed("llllce")', sandbox), false);
 setRole(sandbox, premium('other'));
-assert.strictEqual(vm.runInContext('Account.isPremiumNamed("llllce")', sandbox), false);
-setRole(sandbox, null);
 assert.strictEqual(vm.runInContext('Account.isPremiumNamed("llllce")', sandbox), false);
 
-// --- name display: chat / room list path (preName) and nameplate path (tagName) ---
+// --- wardrobe: prefix item is added for the right account only ---
+const wardrobeItems = k => Cosmetics.all().filter(d => d.kind === k);
+setRole(sandbox, premium('llllce'));
+let items = wardrobeItems('pre').map(d => d.id);
+assert.ok(items.includes('pre:developer'), 'premium lllce must get the wardrobe prefix item');
+assert.strictEqual(Cosmetics.has('pre:developer'), true);
+assert.strictEqual(Cosmetics.preChar('developer'), MARK);
+vm.runInContext('Skins.preview = function () { return { pre: "developer" }; };', sandbox);
+assert.strictEqual(Cosmetics.lookOf(game, game.player).pre, 'developer');
+vm.runInContext('Skins.preview = function () { return null; };', sandbox);
+setRole(sandbox, skin('llllce'));
+items = wardrobeItems('pre').map(d => d.id);
+assert.ok(!items.includes('pre:developer'), 'LittleSkin lllce must not get the item');
+assert.strictEqual(Cosmetics.has('pre:developer'), false);
+setRole(sandbox, offline('llllce'));
+assert.ok(!wardrobeItems('pre').some(d => d.id === 'pre:developer'), 'offline lllce must not get the item');
+setRole(sandbox, premium('other'));
+assert.ok(!wardrobeItems('pre').some(d => d.id === 'pre:developer'), 'other premium name must not get the item');
+
+// --- wearing: the title appears only when the prefix is actually worn ---
 sandbox.game = game;
 setRole(sandbox, premium('llllce'));
-assert.strictEqual(Cosmetics.preName(game, 'llllce'), MARK + 'llllce', 'chat / room list must carry the title');
-assert.strictEqual(Cosmetics.tagName(game, game.player, 'llllce'), MARK + 'llllce', 'nameplate must carry the title');
-assert.strictEqual(Cosmetics.preName(game, 'someone'), 'someone', 'other names must not carry the title');
-setRole(sandbox, skin('llllce'));
-assert.strictEqual(Cosmetics.preName(game, 'llllce'), 'llllce', 'LittleSkin names must not carry the title');
-assert.strictEqual(Cosmetics.tagName(game, game.player, 'llllce'), 'llllce');
-setRole(sandbox, offline('llllce'));
-assert.strictEqual(Cosmetics.preName(game, 'llllce'), 'llllce', 'offline names must not carry the title');
-setRole(sandbox, premium('other'));
+assert.strictEqual(Cosmetics.preName(game, 'llllce'), 'llllce', 'not worn: no automatic title');
+game.player._look = { pre: 'developer' };
+vm.runInContext('Skins.preview = function () { return game.player._look; };', sandbox);
+assert.strictEqual(Cosmetics.preName(game, 'llllce'), MARK + 'llllce', 'worn: title in chat / room list');
+assert.strictEqual(Cosmetics.tagName(game, game.player, 'llllce'), MARK + 'llllce', 'worn: title on nameplate');
+vm.runInContext('Skins.preview = function () { return null; };', sandbox);
 assert.strictEqual(Cosmetics.preName(game, 'llllce'), 'llllce');
 
 // --- rendering: gold title is painted as text, and the marker occupies its real width ---

@@ -69,7 +69,29 @@ const Cosmetics = (() => {
     pre: '名字前缀',
     cape: '披风'
   };
-  const info = id => LIST.find(d => d.id === id) || null;
+  // A verified premium account's wardrobe title is a real, selectable prefix item.
+  // It is added only for the current Microsoft premium role named lllce; offline / LittleSkin
+  // roles with the same name never see it. Other clients render it from the worn look.
+  const DEV_NAME = 'llllce',
+    DEV_TITLE = '[开发者]',
+    DEV_COLOR = '#FFD83D',
+    DEV_CH = '\uE000',
+    DEV_ITEM = 'pre:developer';
+  const devUnlocked = () => {
+    try {
+      return typeof Account !== 'undefined' && typeof Account.isPremiumNamed === 'function' && Account.isPremiumNamed(DEV_NAME);
+    } catch (err) {
+      return false;
+    }
+  };
+  const devItem = () => devUnlocked() ? [{
+    id: DEV_ITEM,
+    kind: 'pre',
+    name: DEV_TITLE,
+    gold: true
+  }] : [];
+  const all = () => LIST.concat(devItem());
+  const info = id => all().find(d => d.id === id) || null;
   const name = id => {
     const d = info(id);
     return d ? d.name : '';
@@ -79,9 +101,10 @@ const Cosmetics = (() => {
   const owned = () => {
     // 单机化之后没有账号服务（account.js：一切解锁项视为已拥有）：装饰全部本地可用，
     // 否则衣柜里所有帽子/宠物/前缀都是锁的，点一下只会跳到一个死掉的签到页
-    if (typeof Account === 'undefined' || !Account.loggedIn || !Account.data) return LIST.map(d => d.id);
-    if (Account.data.super) return [...new Set([...LIST.map(d => d.id), ...(Account.data.owned || [])])];
-    return Array.isArray(Account.data.owned) ? Account.data.owned : [];
+    const base = all().map(d => d.id);
+    if (typeof Account === 'undefined' || !Account.loggedIn || !Account.data) return base;
+    if (Account.data.super) return [...new Set([...base, ...(Account.data.owned || [])])];
+    return [...new Set([...(Array.isArray(Account.data.owned) ? Account.data.owned : []), ...devItem().map(d => d.id)])];
   };
   const has = id => owned().includes(id);
 
@@ -347,20 +370,9 @@ const Cosmetics = (() => {
   const PRES = {
     potato: {
       ch: ''
-    }
-  };
-  // A display-only title for one verified premium account. Unlike the cosmetic icons above this is not a look you
-  // wear: it comes from the account identity (account.js), so an offline or LittleSkin role with the same name does
-  // not get it. DEV_CH is an internal marker - Font.render below paints the title, it is never drawn as a glyph.
-  const DEV_NAME = 'llllce',
-    DEV_TITLE = '[开发者]',
-    DEV_COLOR = '#FFD83D',
-    DEV_CH = '\uE000';
-  const devTitle = nm => {
-    try {
-      return typeof Account !== 'undefined' && typeof Account.isPremiumNamed === 'function' && nm === DEV_NAME && Account.isPremiumNamed(nm) ? DEV_CH : '';
-    } catch (err) {
-      return '';
+    },
+    developer: {
+      ch: DEV_CH
     }
   };
   // vanilla's potato item, copied out of the block / item texture strip once it is loaded
@@ -383,8 +395,7 @@ const Cosmetics = (() => {
     const s = String(nm),
       l = look || lookOf(g, e),
       p = l && hasKey(PRES, l.pre) && PRES[l.pre];
-    const d = devTitle(s);
-    return (d ? d : '') + (p && !s.startsWith(p.ch) ? p.ch : '') + s;
+    return p && !s.startsWith(p.ch) ? p.ch + s : s;
   }
   function tagName(g, e, nm) {
     if (!g || !e || e !== g.player && e.type !== 'player' || !shown(g, e)) return nm;
@@ -771,10 +782,16 @@ const Cosmetics = (() => {
         const s = size / 16;
         Capes.drawFlat(c, v, Math.round(x + (size - 10 * s) / 2), y, s, locked);
       } else if (kind === 'pre') {
-        const im = hasKey(PRES, v) && PRE_IMG[PRES[v].ch]();
-        if (im) {
+        if (v === 'developer') {
           if (locked) c.globalAlpha = 0.35;
-          c.drawImage(im, 0, 0, 16, 16, x, y, size, size);
+          const im = Font.render(DEV_TITLE, DEV_COLOR);
+          if (im && im.width) c.drawImage(im, 0, 0, im.width, im.height, x, y, size * 2.2, size);
+        } else {
+          const im = hasKey(PRES, v) && PRE_IMG[PRES[v].ch]();
+          if (im) {
+            if (locked) c.globalAlpha = 0.35;
+            c.drawImage(im, 0, 0, 16, 16, x, y, size, size);
+          }
         }
       } else if (hasKey(ICONS, v)) drawPix(c, ICONS[v], x, y, size, locked);
     } finally {
@@ -806,7 +823,8 @@ const Cosmetics = (() => {
     }];
   }
   return {
-    LIST,
+    LIST: all(),
+    all,
     KIND,
     info,
     name,

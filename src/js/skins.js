@@ -552,7 +552,7 @@ class WardrobeScreen extends FormScreen {
           pet: '不带宠物',
           pre: '不用前缀'
         }[k]
-      }, ...(C ? C.LIST.filter(d => d.kind === k) : [])];
+      }, ...(C ? (C.all ? C.all() : C.LIST).filter(d => d.kind === k) : [])];
       items.forEach((d, i) => {
         const cx = x0 + i % cols * cell,
           cy = y0 + Math.floor(i / cols) * (cell + 2);

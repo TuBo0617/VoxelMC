@@ -891,7 +891,9 @@ const Account = {
   // 离线角色 / LittleSkin 同名角色都不算（装饰前缀等只认这个，不认 settings.netName）。
   isPremiumNamed(n) {
     const c = this.current;
-    return !!(c && c.provider === 'microsoft' && this.kind === 'premium' && c.name === n);
+    const want = String(n == null ? '' : n).trim().toLowerCase();
+    const have = c && c.name != null ? String(c.name).trim().toLowerCase() : '';
+    return !!(c && c.provider === 'microsoft' && this.kind === 'premium' && want && have === want);
   },
   get roleId() {
     const c = this.current;
