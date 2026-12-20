@@ -71,7 +71,7 @@
     </div>
   </div>
 </main>
-<div id="ver">Voxel · 26.4.1version1 正式版</div>
+<div id="ver">Voxel · 26.4.1version1-hotfix1 正式版</div>
 <noscript>需要启用 JavaScript 才能加载 Voxel。</noscript>
 <!-- 构建生成：包体在 CDN 上的地址（不存在时自动退回同源 payload.bin） -->
 <script src="payload.src.js"></script>
@@ -139,22 +139,44 @@
       document.close();
     } catch (e) {}
   }
-  async function writeStream(stream) {
-    var reader = stream.getReader(), dec = new TextDecoder('utf-8'), sample = '';
-    document.open();
-    opened = true;
+  // 把解压结果先读成字符串分块（不 join 成一份大字符串），全部就绪后再在同一个同步任务里
+  // document.open → 逐块 document.write → document.close。
+  // 旧版在 document.open() 之后跨 await 分块写：OPPO 等手机浏览器在切后台 / 点浏览器工具栏时会把
+  // 这次打开的文档挂起或隐式关闭，回来就是一张白屏。同步写完不会再被生命周期事件打断。
+  async function readStream(stream) {
+    var reader = stream.getReader(), dec = new TextDecoder('utf-8'), parts = [], sample = '', made = 0, lastShow = 0;
     while (true) {
       var step = await reader.read();
       if (step.done) break;
+      made += step.value.length;
       var text = dec.decode(step.value, { stream: true });
-      if (!text) continue;
-      if (sample.length < 4096) sample += text.slice(0, 4096 - sample.length);
-      document.write(text);
+      if (text) {
+        if (sample.length < 4096) sample += text.slice(0, 4096 - sample.length);
+        parts.push(text);
+      }
+      if (made - lastShow >= 2097152) {
+        lastShow = made;
+        setPct(64 + Math.min(30, made / 52428800 * 30));
+        setPhase('正在解压资源', '已解压 ' + kb(made));
+      }
     }
     var tail = dec.decode();
-    if (tail) document.write(tail);
+    if (tail) {
+      if (sample.length < 4096) sample += tail.slice(0, 4096 - sample.length);
+      parts.push(tail);
+    }
     if (sample.indexOf('<html') < 0 && sample.indexOf('<HTML') < 0) throw new Error('页面数据格式不正确');
-    document.close();
+    return parts;
+  }
+  function writeParts(parts) {
+    document.open();
+    opened = true;
+    try {
+      for (var i = 0; i < parts.length; i++) document.write(parts[i]);
+      document.close();
+    } catch (e) {
+      throw e;
+    }
   }
 
   // 进 Toy 容器时请求横屏 + 沉浸（和游戏里 mobile.js 做的一样），失败不影响加载
@@ -171,7 +193,7 @@
     SOURCES = s && s.urls && s.urls.length ? s.urls.slice() : ['payload.bin'];
     VERSION = (s && s.ver) || 'local';
     var v = document.getElementById('ver');
-    if (v) v.textContent = 'Voxel · 26.4.1version1 正式版' + (s && s.ver ? ' · ' + s.ver : '');
+    if (v) v.textContent = 'Voxel · 26.4.1version1-hotfix1 正式版' + (s && s.ver ? ' · ' + s.ver : '');
   }
   applySrcConfig();
   // 浏览器可能把旧版 payload.src.js 缓存住（GitHub Pages 是 max-age=600）：加载前再取一次 no-store，
@@ -393,6 +415,7 @@
       var stream = blob.stream();
       if (gz) stream = stream.pipeThrough(new DecompressionStream('gzip'));
 
+      var parts = await readStream(stream);
       setPct(96);
       setPhase('正在构建地形', '');
       await new Promise(function (r) { setTimeout(r, 140); });
@@ -401,7 +424,8 @@
       await new Promise(function (r) { setTimeout(r, 170); });
       setPct(100);
       setPhase('正在进入世界', '');
-      await writeStream(stream);
+      writeParts(parts);
+      parts = null;
     } catch (e) {
       var msg = String(e && e.message ? e.message : e);
       if (opened) errorPage(msg); else fail(msg);

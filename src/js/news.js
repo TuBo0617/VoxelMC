@@ -21,6 +21,17 @@ const NewsBoard = {
   autoId: '',
   // 内置公告：这个分支没有账号体系和房间服务，公告板拿不到 /api/news，不塞一条就永远是空的
   local: [{
+    id: 'v26.4.1-1-hotfix1',
+    title: 'VoxelMC · 26.4.1version1-hotfix1：修复 OPPO 浏览器加载后白屏',
+    at: Date.parse('2026-12-20T13:30:00+08:00'),
+    body: '26.4.1version1-hotfix1 发布。\n' +
+      '\n【修复】\n' +
+      '· OPPO 浏览器等手机上，加载到 80% / 98% 时切到后台或点浏览器工具栏，回来会白屏 / 停在加载页：\n' +
+      '  帧循环在后台丢失 requestAnimationFrame 后不再调度，返回时画布被重设大小却没人重画；现在回到前台会重新唤醒帧循环并补一帧\n' +
+      '· 加载器改为解压完成后同步写入整页，不再在 document.open() 后跨异步任务分块 document.write，避免切后台时文档被挂起 / 关闭而白屏\n' +
+      '· 解压阶段显示真实进度（不再停在 80% 没有反馈）\n' +
+      '\n其余内容与 26.4.1version1 正式版一致。'
+  }, {
     id: 'v26.4.1-1-release',
     title: 'VoxelMC · 26.4.1version1 正式版：同步 Minecraft 26.4',
     at: Date.parse('2026-12-19T21:40:00+08:00'),

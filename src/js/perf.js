@@ -1,9 +1,9 @@
 'use strict';
 
-// 当前正式版本号（F3 顶行、反馈记录、反馈文件名共用；公告 news.js 里最新的 26.4.1version1 正式版，换版本时改这里）
+// 当前正式版本号（F3 顶行、反馈记录、反馈文件名共用；公告 news.js 里最新的 26.4.1version1-hotfix1，换版本时改这里）
 // 同步 Mojang 版本号：Minecraft 26.4（world_version 5136 / protocol 778 / 资源包 104.0 / 数据包 129.0）。
-// 正式版：VOXEL_CHANNEL 留空，显示成 26.4.1version1 正式版。
-const VOXEL_VERSION = '26.4.1version1';
+// 正式版：VOXEL_CHANNEL 留空，显示成 26.4.1version1-hotfix1 正式版。
+const VOXEL_VERSION = '26.4.1version1-hotfix1';
 const VOXEL_CHANNEL = '正式版';
 const VOXEL_VERSION_LABEL = VOXEL_VERSION + ' ' + VOXEL_CHANNEL;
 
@@ -39,8 +39,23 @@ class FramePacer {
       this.mcWait = false;
       this.run(performance.now());
     };
+    // A pending requestAnimationFrame is not guaranteed to come back: OPPO / some Android browsers drop it when
+    // the page goes to the background or the user taps the browser's toolbar during the boot screen. The flag
+    // below then stayed true for good, schedule() returned at once, and after the return the resized canvas was
+    // never drawn again (the white screen after tapping a browser button at 80% / 98%). Every rAF is tagged with
+    // a generation; wake() and a short watchdog retire a dropped one and ask for a fresh frame.
+    this.rafId = 0;
+    this.rafGen = 0;
+    this.rafCbGen = 0;
+    this.rafWatch = 0;
     this.rafCb = t => {
+      if (this.rafGen !== this.rafCbGen) return;
       this.rafWait = false;
+      this.rafId = 0;
+      if (this.rafWatch) {
+        clearTimeout(this.rafWatch);
+        this.rafWatch = 0;
+      }
       this.onRaf(t);
     };
     this.timer = 0;
@@ -88,6 +103,43 @@ class FramePacer {
       this.buttons = 0;
       this.touches = 0;
     });
+    // Returning from the browser's tabs / toolbar / another app: a frame may have been dropped while hidden.
+    const wake = () => this.wake();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) wake();
+    });
+    addEventListener('pageshow', wake);
+    addEventListener('focus', () => {
+      if (!document.hidden) wake();
+    });
+  }
+  // Re-arm the frame loop after a background / toolbar round trip. Safe to call when a rAF is still pending:
+  // the old callback is invalidated by the generation and cancelled.
+  wake() {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = 0;
+    }
+    if (this.rafWatch) {
+      clearTimeout(this.rafWatch);
+      this.rafWatch = 0;
+    }
+    this.rafGen++;
+    if (this.rafId) {
+      try {
+        cancelAnimationFrame(this.rafId);
+      } catch (e) {}
+      this.rafId = 0;
+    }
+    this.rafWait = false;
+    this.last = 0;
+    this.lastRaf = 0;
+    this.due = 0;
+    this.tdue = 0;
+    // without VSync a MessageChannel frame may already be in flight; it will run and schedule the next one
+    if (!this.vsync && this.mcWait) return;
+    this.schedule();
   }
   // (any input: keys, mouse, touches)
   input() {
@@ -168,7 +220,28 @@ class FramePacer {
         return;
       }
       this.rafWait = true;
-      requestAnimationFrame(this.rafCb);
+      const gen = ++this.rafGen;
+      this.rafCbGen = gen;
+      this.rafId = requestAnimationFrame(this.rafCb);
+      // A visible page whose rAF never arrives (browser bug / a dropped callback) gets a fresh one. While hidden
+      // this only checks back; wake() does the work when the page becomes visible.
+      if (this.rafWatch) clearTimeout(this.rafWatch);
+      const watch = () => {
+        this.rafWatch = 0;
+        if (!this.rafWait || this.rafGen !== gen) return;
+        if (document.hidden) {
+          this.rafWatch = setTimeout(watch, 500);
+          return;
+        }
+        this.rafWait = false;
+        this.rafGen++;
+        try {
+          cancelAnimationFrame(this.rafId);
+        } catch (e) {}
+        this.rafId = 0;
+        this.schedule();
+      };
+      this.rafWatch = setTimeout(watch, 1500);
       return;
     }
     if (this.mcWait) return;

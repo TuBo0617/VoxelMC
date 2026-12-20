@@ -454,6 +454,16 @@ Renderer.prototype.playerPreview = function (game, ui, x, y, w, h, opts) {
   gl.viewport(0, 0, this.canvas.width, this.canvas.height);
   return pv.cv;
 };
+// 切到后台再回来：启动进度条重画一次（隐藏期间 rAF 不走，回来先补一帧）
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && typeof BOOT_DRAW === 'function') {
+    try { BOOT_DRAW(); } catch (e) {}
+  }
+});
+// 从 bfcache 恢复的页面带着旧的 WebGL 上下文 / 计时器，直接重载一份干净的
+window.addEventListener('pageshow', e => {
+  if (e.persisted) location.reload();
+});
 window.addEventListener('load', async () => {
   // （加载器的出错页 / 数据不完整的页面没有画布，不启动游戏）
   if (!document.getElementById('gl')) return;
