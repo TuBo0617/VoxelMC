@@ -887,6 +887,12 @@ const Account = {
     const c = this.current;
     return c ? c.name : '';
   },
+  // 身份识别：当前角色是正版 Microsoft 账号且名字精确匹配时为真。
+  // 离线角色 / LittleSkin 同名角色都不算（装饰前缀等只认这个，不认 settings.netName）。
+  isPremiumNamed(n) {
+    const c = this.current;
+    return !!(c && c.provider === 'microsoft' && this.kind === 'premium' && c.name === n);
+  },
   get roleId() {
     const c = this.current;
     return c ? c.id : '';

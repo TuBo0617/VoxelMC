@@ -349,6 +349,20 @@ const Cosmetics = (() => {
       ch: ''
     }
   };
+  // A display-only title for one verified premium account. Unlike the cosmetic icons above this is not a look you
+  // wear: it comes from the account identity (account.js), so an offline or LittleSkin role with the same name does
+  // not get it. DEV_CH is an internal marker - Font.render below paints the title, it is never drawn as a glyph.
+  const DEV_NAME = 'llllce',
+    DEV_TITLE = '[开发者]',
+    DEV_COLOR = '#FFD83D',
+    DEV_CH = '\uE000';
+  const devTitle = nm => {
+    try {
+      return typeof Account !== 'undefined' && typeof Account.isPremiumNamed === 'function' && nm === DEV_NAME && Account.isPremiumNamed(nm) ? DEV_CH : '';
+    } catch (err) {
+      return '';
+    }
+  };
   // vanilla's potato item, copied out of the block / item texture strip once it is loaded
   let potCv = null;
   function potato() {
@@ -369,7 +383,8 @@ const Cosmetics = (() => {
     const s = String(nm),
       l = look || lookOf(g, e),
       p = l && hasKey(PRES, l.pre) && PRES[l.pre];
-    return p && !s.startsWith(p.ch) ? p.ch + s : s;
+    const d = devTitle(s);
+    return (d ? d : '') + (p && !s.startsWith(p.ch) ? p.ch : '') + s;
   }
   function tagName(g, e, nm) {
     if (!g || !e || e !== g.player && e.type !== 'player' || !shown(g, e)) return nm;
@@ -386,12 +401,22 @@ const Cosmetics = (() => {
     return l ? prefixed(g, e, nm, l) : nm;
   }
   // the font draws a prefix character as its icon: the text either side as usual, the icon (untinted, like the
-  // emoji; not in the shadow) in the 9-pixel space it takes
+  // emoji; not in the shadow) in the 9-pixel space it takes. The title marker is painted as gold text instead.
   (() => {
     const R0 = Font.render,
+      R0W = Font.charW,
       cache = new Map(),
-      CH = Object.keys(PRE_IMG),
+      CH = Object.keys(PRE_IMG).concat([DEV_CH]),
       RE = new RegExp('([' + CH.join('') + '])');
+    // the marker takes the room of the title it stands for, so width() / name-plate sizing stay in step
+    const devWidth = () => {
+      let w = 0;
+      for (const ch of DEV_TITLE) w += R0W.call(Font, ch);
+      return w;
+    };
+    Font.charW = function (c) {
+      return c === DEV_CH ? devWidth() : R0W.call(this, c);
+    };
     Font.render = function (str, color) {
       const s = String(str);
       if (!CH.some(c => s.includes(c))) return R0.call(this, s, color);
@@ -408,7 +433,10 @@ const Cosmetics = (() => {
         ready = true;
       for (const part of s.split(RE)) {
         if (!part) continue;
-        if (PRE_IMG[part]) {
+        if (part === DEV_CH) {
+          x.drawImage(R0.call(this, DEV_TITLE, DEV_COLOR), px, 0);
+          px += this.width(DEV_TITLE) * 2;
+        } else if (PRE_IMG[part]) {
           const im = PRE_IMG[part]();
           if (!im) ready = false;else if (!this.noEmo) x.drawImage(im, 0, 0, 16, 16, px + 1, 0, cell - 1, cell - 1);
           px += this.charW(part) * 2;
