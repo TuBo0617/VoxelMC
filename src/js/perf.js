@@ -1,9 +1,9 @@
 'use strict';
 
-// 当前正式版本号（F3 顶行、反馈记录、反馈文件名共用；公告 news.js 里最新的 26.4.1version1-hotfix2，换版本时改这里）
+// 当前正式版本号（F3 顶行、反馈记录、反馈文件名共用；公告 news.js 里最新的 26.4.1version1-hotfix3，换版本时改这里）
 // 同步 Mojang 版本号：Minecraft 26.4（world_version 5136 / protocol 778 / 资源包 104.0 / 数据包 129.0）。
-// 正式版：VOXEL_CHANNEL 留空，显示成 26.4.1version1-hotfix2 正式版。
-const VOXEL_VERSION = '26.4.1version1-hotfix2';
+// 正式版：VOXEL_CHANNEL 留空，显示成 26.4.1version1-hotfix3 正式版。
+const VOXEL_VERSION = '26.4.1version1-hotfix3';
 const VOXEL_CHANNEL = '正式版';
 const VOXEL_VERSION_LABEL = VOXEL_VERSION + ' ' + VOXEL_CHANNEL;
 

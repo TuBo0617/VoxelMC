@@ -19,7 +19,7 @@
 // here must not mix into the real data.
 // ---------------------------------------------------------------------------
 const TELEMETRY_V = 1;
-const GAME_BUILD = '26.4.1version1-hotfix2'; // 26.4.1version1-hotfix2 正式版（同步 Minecraft 26.4）
+const GAME_BUILD = '26.4.1version1-hotfix3'; // 26.4.1version1-hotfix3 正式版（同步 Minecraft 26.4）
 const Telemetry = {
   g: null,
   sid: Math.random().toString(36).slice(2, 10),

@@ -6,6 +6,8 @@
 
 > **26.4.1version1-hotfix2**：多人游戏「服务器」标签开放——服务器列表、直接连接、添加服务器（名称 / 地址 / 账号类型 / 资源包策略），并标注 Java 原生服与 VoxelMC 网页服。Java 原生服需填写 Java 网关（ws:// / wss://）；浏览器不能直连 TCP，Hypixel 等正版验证服只接受官方正版账号。
 
+> **26.4.1version1-hotfix3**：修复白杨木门物品 id 错配（两个木板竖着错误合成门、门放置即碎），并为全部音效生成独立 sha1 清单、加载阶段按 hash 缓存；下次更新同 hash 音效不再重复下载。
+
 - 在线试玩：<https://tubo0617.github.io/VoxelMC/>（首次加载约 13 MB，音效按需从镜像下载）
 - B站 Toy 上传包：见仓库 Release 的 `payload_pkg.zip`
 
