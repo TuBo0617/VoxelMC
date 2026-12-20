@@ -10,6 +10,8 @@
 
 > **26.4.1version1-hotfix4**：修复房客音效听者位置未更新导致大部分音效静音的问题；补齐 65 个官方音乐/唱片 ogg，全部 4629 个音效引用都有文件与 sha1。
 
+> **26.4.1version1-hotfix5**：修复 26.3 白杨木木板无法合成木工具、武器与盾牌的问题（补齐 `#wooden_tool_materials` 标签）。
+
 - 在线试玩：<https://tubo0617.github.io/VoxelMC/>（首次加载约 13 MB，音效按需从镜像下载）
 - B站 Toy 上传包：见仓库 Release 的 `payload_pkg.zip`
 

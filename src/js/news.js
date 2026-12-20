@@ -21,6 +21,16 @@ const NewsBoard = {
   autoId: '',
   // 内置公告：这个分支没有账号体系和房间服务，公告板拿不到 /api/news，不塞一条就永远是空的
   local: [{
+    id: 'v26.4.1-1-hotfix5',
+    title: 'VoxelMC · 26.4.1version1-hotfix5：白杨木板工具配方修复',
+    at: Date.parse('2026-12-20T22:00:00+08:00'),
+    body: '26.4.1version1-hotfix5 发布。\n' +
+      '\n【修复】\n' +
+      '· 26.3 新增的白杨木木板无法合成木剑、木镐、木斧、木铲、木锄、木矛和盾牌：\n' +
+      '  白杨木板此前只加入了 #planks 标签，漏掉了 #wooden_tool_materials；现已补齐\n' +
+      '· 木棍、床、箱子、合成台等原有白杨木板配方不受影响\n' +
+      '\n其余内容与 26.4.1version1-hotfix4 一致。'
+  }, {
     id: 'v26.4.1-1-hotfix4',
     title: 'VoxelMC · 26.4.1version1-hotfix4：房客音效修复与完整音效包',
     at: Date.parse('2026-12-20T21:40:00+08:00'),
