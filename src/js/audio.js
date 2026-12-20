@@ -541,16 +541,24 @@ Object.assign(Sound, {
       this.predecode();
       return;
     }
+    // 进房间 / 服务器时也会调一次：别因为上一次的事件表还没到就重复插 script
+    if (this._packLoading) return;
     const embedded = location.protocol === 'file:';
     const s = document.createElement('script');
     s.src = embedded ? 'js/sounds.js' : 'js/sound_events.js';
+    this._packLoading = true;
     s.onload = () => {
+      this._packLoading = false;
       if (!embedded && window.SOUND_EVENTS) window.SOUNDS = {
         events: SOUND_EVENTS,
         files: null
       };
       this.packReady = !!window.SOUNDS;
       this.predecode();
+    };
+    s.onerror = () => {
+      this._packLoading = false;
+      console.warn('sound: 音效事件表加载失败', s.src);
     };
     document.head.appendChild(s);
   },

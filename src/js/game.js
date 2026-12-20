@@ -1260,6 +1260,15 @@ class Game {
     Stats.add(this, 'time_since_death');
     Stats.add(this, 'time_since_rest');
     const p = this.player;
+    // 听觉位置要在任何分叉之前更新：NetClient / 本地房间房客的 tick 都会提前 return，
+    // 放在单人分支末尾会让房客的 Sound.listener 一直停在 (0,0,0)，离出生点几百格时
+    // 脚步 / 挖方块 / 生物叫声全被 Sound.out 的距离衰减静音。
+    Sound.listener = {
+      x: p.pos[0],
+      y: p.pos[1] + 1.6,
+      z: p.pos[2],
+      yaw: p.yaw
+    };
     // an item this game doesn't have in the inventory (put there from an old world's chest, a room's, a bad drop): every
     // use of the hand threw with it each tick and the hand wasn't drawn - "interaction: reading 'tool'", "render: reading
     // 'block'" (telemetry 11-02/03). It goes (entity.js knownStack)
@@ -1376,12 +1385,6 @@ class Game {
     this.guard('music', () => {
       if (Sound.musicUpdate) Sound.musicUpdate(this);
     });
-    Sound.listener = {
-      x: p.pos[0],
-      y: p.pos[1] + 1.6,
-      z: p.pos[2],
-      yaw: p.yaw
-    };
   }
   // Chunks next to the player (the 7 x 7 the loading screen and drawing need) that have been missing for 8 s
   // while nothing around them arrived: whatever they wait for (a generation job, the chunk worker, a saved

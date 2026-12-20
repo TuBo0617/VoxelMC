@@ -2018,6 +2018,7 @@ class LocalGuest {
     for (const [k, be] of this.wbes || []) this.beSnap.set(k, beJson(be));
     g.p2pGuest = this;
     this.state = 'joined';
+    Sound.loadPack(); // 本地房间房客：事件表 / 音频缓存和单人模式用同一份
     await g.loadWorld(id);
     // a first visit: next to the host
     if (!m.saved && m.near) {

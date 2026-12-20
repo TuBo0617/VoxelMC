@@ -2320,6 +2320,7 @@ Game.prototype.joinServer = function (url, name, opts = {}) {
     this.unloadAll();
     this.world = null;
   }
+  Sound.loadPack(); // 远程世界不重新 init：事件表 / sha1 缓存要在登录消息前就准备好
   this.net = new NetClient(this, url, name, opts);
   this.ui.open(new LoadingScreen(this, '正在连接…'));
 };
@@ -2343,12 +2344,7 @@ Game.prototype.netTick = function () {
   this.guard('ambient sounds', () => this.ambientSounds());
   this.weather += clamp(this.rainTarget - this.weather, -0.01, 0.01);
   this.net.tick();
-  Sound.listener = {
-    x: p.pos[0],
-    y: p.pos[1] + 1.6,
-    z: p.pos[2],
-    yaw: p.yaw
-  };
+  // Sound.listener 已由 Game.tick 在所有模式分支前统一更新（见 game.js）
 };
 
 // 多人游戏: rooms on the room service (multiplayer/rooms). Anyone creates a room (a server of its own on the service's
@@ -2432,6 +2428,7 @@ Game.prototype.joinRoom = function (code, name) {
     this.unloadAll();
     this.world = null;
   }
+  Sound.loadPack();
   this.net = new NetClient(this, RoomService.ws(), name, {
     room: code,
     key: RoomService.key()
