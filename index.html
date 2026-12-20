@@ -71,7 +71,7 @@
     </div>
   </div>
 </main>
-<div id="ver">Voxel · 26.4.1version1-hotfix3 正式版</div>
+<div id="ver">Voxel · 26.4.1version1-hotfix4 正式版</div>
 <noscript>需要启用 JavaScript 才能加载 Voxel。</noscript>
 <!-- 构建生成：包体在 CDN 上的地址（不存在时自动退回同源 payload.bin） -->
 <script src="payload.src.js"></script>
@@ -253,7 +253,7 @@
     SOURCES = s && s.urls && s.urls.length ? s.urls.slice() : ['payload.bin'];
     VERSION = (s && s.ver) || 'local';
     var v = document.getElementById('ver');
-    if (v) v.textContent = 'Voxel · 26.4.1version1-hotfix3 正式版' + (s && s.ver ? ' · ' + s.ver : '');
+    if (v) v.textContent = 'Voxel · 26.4.1version1-hotfix4 正式版' + (s && s.ver ? ' · ' + s.ver : '');
   }
   applySrcConfig();
   // 浏览器可能把旧版 payload.src.js 缓存住（GitHub Pages 是 max-age=600）：加载前再取一次 no-store，
