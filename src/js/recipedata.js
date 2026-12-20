@@ -2302,6 +2302,9 @@ self.RECIPE_DATA = {
   add('leaves', LEAVES);
   add('saplings', ['poplar_sapling']);
   add('planks', ['poplar_planks']);
+  // Wooden tools/weapons/shield recipes use #wooden_tool_materials, not #planks.
+  // Without this, poplar planks made sticks but not swords/pickaxes/axes/shovels/hoes/shield.
+  add('wooden_tool_materials', ['poplar_planks']);
   add('wooden_buttons', ['poplar_button']);
   add('wooden_doors', ['poplar_door']);
   add('wooden_fences', ['poplar_fence']);
