@@ -130,19 +130,6 @@ def main():
         with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
             f.write(data)
 
-    # 音效清单：即使 Toy 包不复制音效文件，也要给加载器一份 manifest，
-    # 让它知道每个音效的 hash；线上 Pages 包则带着真实 sfx 文件。
-    # 只写 js/sound_manifest.js，不复制 sounds/sfx/*，避免 Toy 包超出限制。
-    try:
-        sys.path.insert(0, os.path.join(BASE, "tools"))
-        from build_sound_events import collect, write_manifest  # type: ignore
-        events, used, sfx = collect()
-        if os.path.isdir(sfx):
-            _, mcount, mtotal = write_manifest(events, used, sfx, OUT)
-            print(f"音效清单: {mcount} 个音效带 sha1 ({mtotal/1048576:.1f} MB)")
-    except Exception as e:
-        print("音效清单生成失败（不影响打包）：", e)
-
     files = []
     for root, _, fs in os.walk(OUT):
         for f in sorted(fs):

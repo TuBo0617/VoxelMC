@@ -18,10 +18,6 @@ function makeAudioContext(withPack = true) {
     'ui.button.click': [{ name: 'ui/button/click1', weight: 1 }],
     'block.stone.step': [{ name: 'step/stone1', weight: 1 }],
   };
-  const manifest = {
-    'ui/button/click1': { hash: 'h-click', ext: '.m4a', size: 4 },
-    'step/stone1': { hash: 'h-step', ext: '.m4a', size: 4 },
-  };
   const bytes = Uint8Array.from([1, 2, 3, 4]).buffer;
   const buf = {
     length: 100,
@@ -32,7 +28,7 @@ function makeAudioContext(withPack = true) {
   };
   const started = [];
   const scripts = [];
-  let fetchCalls = 0;
+  const fetched = [];
 
   class Gain {
     constructor() { this.gain = { value: 0 }; }
@@ -59,10 +55,10 @@ function makeAudioContext(withPack = true) {
   }
 
   const cache = {
-    match: async key => String(key).startsWith('voxel-sfx/') ? { arrayBuffer: async () => bytes } : null,
+    match: async () => null,
+    put: async () => {},
   };
   const win = {
-    SOUND_MANIFEST: manifest,
     AudioContext: Ctx,
   };
   if (withPack) win.SOUNDS = { events, files: null };
@@ -74,7 +70,19 @@ function makeAudioContext(withPack = true) {
     performance: { now: () => 0 },
     self: { caches: { open: async () => cache } },
     caches: { open: async () => cache },
-    fetch: async () => { fetchCalls++; throw new Error('unexpected network fetch'); },
+    fetch: async url => {
+      fetched.push(String(url));
+      if (String(url).startsWith('sounds/sfx/')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'audio/mp4' },
+          clone() { return this; },
+          arrayBuffer: async () => bytes,
+        };
+      }
+      throw new Error('unexpected network fetch: ' + url);
+    },
     atob: s => Buffer.from(s, 'base64').toString('binary'),
     setTimeout,
     clearTimeout,
@@ -98,7 +106,7 @@ function makeAudioContext(withPack = true) {
   if (withPack) sandbox.SOUNDS = win.SOUNDS;
   vm.createContext(sandbox);
   vm.runInContext(AUDIO_SRC + '\n;globalThis.__Sound = Sound;', sandbox);
-  return { Sound: sandbox.__Sound, started, scripts, fetchCalls: () => fetchCalls };
+  return { Sound: sandbox.__Sound, started, scripts, fetched };
 }
 
 // Pull the real Game.tick body out of the source so the test exercises the shipped code.
@@ -155,13 +163,14 @@ function runGameTick(Sound) {
 }
 
 (async () => {
-  const { Sound, started, scripts, fetchCalls } = makeAudioContext();
+  const { Sound, started, scripts, fetched } = makeAudioContext();
   Sound.loadPack();
   Sound.init();
   assert.strictEqual(Sound.packReady, true, 'event table must be attached');
   for (let i = 0; i < 20 && Sound.buffers.size < 2; i++) await new Promise(res => setImmediate(res));
-  assert.ok(Sound.buffers.size >= 2, 'sha1 cache must decode sounds without network');
-  assert.strictEqual(fetchCalls(), 0, 'hotfix3 hash cache must be used before URL fetch');
+  assert.ok(Sound.buffers.size >= 2, 'sounds must decode from the on-demand URL fetch');
+  assert.ok(fetched.some(u => /^sounds\/sfx\/.+\.m4a$/.test(u)),
+    'sounds are fetched on demand from sounds/sfx/<name>.m4a');
 
   Sound.listener = { x: 0, y: 1.6, z: 0, yaw: 0 };
   started.length = 0;
